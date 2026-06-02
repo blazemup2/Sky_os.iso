@@ -1,0 +1,166 @@
+SKYOS-Ultimate/
+├── README.md
+├── LICENSE
+├── CHANGELOG.md
+├── .gitignore
+├── build.sh
+├── clean.sh
+├── release.sh
+├── Makefile
+│
+├── config/
+│ ├── package-lists/
+│ │ ├── core.list.chroot
+│ │ ├── ai.list.chroot
+│ │ ├── security.list.chroot
+│ │ ├── development.list.chroot
+│ │ └── multimedia.list.chroot
+│ │
+│ ├── includes.chroot/
+│ │ ├── etc/
+│ │ │ ├── hostname
+│ │ │ ├── issue
+│ │ │ ├── motd
+│ │ │ ├── skyos-release
+│ │ │ └── systemd/
+│ │ │ └── system/
+│ │ │ ├── sky-core.service
+│ │ │ ├── sky-watchdog.service
+│ │ │ └── sky-ai.service
+│ │ │
+│ │ ├── opt/
+│ │ │ └── skyos/
+│ │ │ ├── symphony/
+│ │ │ ├── harmonic-core/
+│ │ │ ├── ai/
+│ │ │ ├── scripts/
+│ │ │ └── config/
+│ │ │
+│ │ ├── usr/
+│ │ │ ├── share/
+│ │ │ │ ├── applications/
+│ │ │ │ ├── backgrounds/
+│ │ │ │ ├── plymouth/
+│ │ │ │ └── skyos/
+│ │ │ │
+│ │ │ └── bin/
+│ │ │ ├── skyctl
+│ │ │ ├── sky-ai
+│ │ │ └── sky-monitor
+│ │
+│ ├── hooks/
+│ │ ├── 01-install-ai.chroot
+│ │ ├── 02-install-security.chroot
+│ │ ├── 03-branding.chroot
+│ │ └── 04-finalize.chroot
+│ │
+│ └── bootloaders/
+│ ├── grub.cfg
+│ ├── splash.png
+│ └── theme.txt
+│
+├── branding/
+│ ├── logos/
+│ ├── wallpapers/
+│ ├── grub-theme/
+│ ├── plymouth-theme/
+│ └── icons/
+│
+├── desktop/
+│ ├── xfce/
+│ ├── kde/
+│ ├── themes/
+│ ├── login/
+│ └── welcome-center/
+│
+├── sky-core/
+│ ├── symphony/
+│ │ ├── symphony.py
+│ │ ├── modules/
+│ │ └── plugins/
+│ │
+│ ├── harmonic-core/
+│ │ ├── core.py
+│ │ ├── entropy.py
+│ │ ├── resonance.py
+│ │ └── scheduler.py
+│ │
+│ ├── daemon/
+│ │ ├── skyd.py
+│ │ └── monitor.py
+│ │
+│ └── api/
+│ ├── rest.py
+│ ├── websocket.py
+│ └── auth.py
+│
+├── ai/
+│ ├── ollama/
+│ │ ├── install.sh
+│ │ └── models/
+│ │
+│ ├── jupyter/
+│ ├── pytorch/
+│ ├── tensorflow/
+│ ├── huggingface/
+│ └── local-llm/
+│
+├── security/
+│ ├── pentest/
+│ ├── forensic/
+│ ├── network/
+│ ├── malware-analysis/
+│ └── scripts/
+│
+├── development/
+│ ├── docker/
+│ ├── podman/
+│ ├── vscode/
+│ ├── nodejs/
+│ ├── rust/
+│ ├── golang/
+│ └── python/
+│
+├── kernel/
+│ ├── configs/
+│ ├── patches/
+│ └── branding/
+│
+├── installer/
+│ ├── firstboot.sh
+│ ├── installer.sh
+│ ├── postinstall.sh
+│ └── setup-wizard.py
+│
+├── docs/
+│ ├── architecture.md
+│ ├── build-guide.md
+│ ├── developer-guide.md
+│ ├── security-guide.md
+│ └── api-reference.md
+│
+├── ci/
+│ ├── github/
+│ │ └── workflows/
+│ │ ├── build.yml
+│ │ ├── release.yml
+│ │ └── test.yml
+│ │
+│ └── gitlab/
+│ └── pipeline.yml
+│
+├── tests/
+│ ├── unit/
+│ ├── integration/
+│ ├── security/
+│ └── iso/
+│
+├── assets/
+│ ├── screenshots/
+│ ├── videos/
+│ └── diagrams/
+│
+└── output/
+├── iso/
+├── logs/
+└── releases/
