@@ -1,0 +1,831 @@
+import math
+from functools import reduce
+
+def kaos(*values):
+    if len(values) == 0:
+        return 0
+
+    # Magnitude = product of absolute values
+    magnitude = 1
+    for v in values:
+        magnitude *= abs(v)
+
+    # Find largest absolute value(s)
+    abs_vals = [abs(v) for v in values]
+    max_val = max(abs_vals)
+
+    # Check for tie among largest magnitudes
+    max_count = abs_vals.count(max_val)
+
+    if max_count > 1:
+        # If tie exists (e.g., +5 and -5), annihilate
+        return 0
+
+    # Sign comes from the value with largest magnitude
+    dominant_index = abs_vals.index(max_val)
+    dominant_value = values[dominant_index]
+
+    sign = 1 if dominant_value > 0 else -1
+
+    return sign * magnitude
+from collections import deque
+import numpy as np
+
+trajectory = deque(maxlen=200)
+
+def is_orbital(traj, radius=3.0):
+    if len(traj) < 50:
+        return False
+
+    pts = np.array(traj)
+
+    center = np.mean(pts, axis=0)
+    distances = np.linalg.norm(pts - center, axis=1)
+
+    # condition 1: bounded
+    if np.max(distances) > radius:
+        return False
+
+    # condition 2: recurrence (rough)
+    unique_positions = len(set(map(tuple, pts[::5])))
+    if unique_positions < len(pts[::5]) * 0.4:
+        return True
+
+    return False
+
+# inside simulation loop:
+
+trajectory.append(particle_position)
+
+if len(trajectory) == trajectory.maxlen:
+    if is_orbital(trajectory):
+        print("⚛️ Orbital-like structure detected")
+particle_history = []
+
+def detect_particle(grid):
+    # find strongest curvature point (simple proxy)
+    best = None
+    best_val = 0
+
+    for i in range(N):
+        for j in range(N):
+            for k in range(N):
+                val = abs(laplacian(grid, i, j, k))
+                if val > best_val:
+                    best_val = val
+                    best = (i, j, k)
+
+    return best, best_val
+
+def gradient(f, x, y, z):
+    gx = f[(x+1)%N,y,z] - f[(x-1)%N,y,z]
+    gy = f[x,(y+1)%N,z] - f[x,(y-1)%N,z]
+    gz = f[x,y,(z+1)%N] - f[x,y,(z-1)%N]
+    return np.array([gx, gy, gz])
+
+for step in range(steps):
+
+    # --- run your field update first ---
+    # (spin + phi evolution here)
+
+    # --- detect particle ---
+    p, strength = detect_particle(spin)
+
+    if p is not None:
+        particle_history.append(p)
+
+    # --- once we have enough history ---
+    if len(particle_history) > 10:
+
+        # velocity
+        v1 = np.array(particle_history[-1])
+        v0 = np.array(particle_history[-2])
+        v = v1 - v0
+
+        # acceleration
+        if len(particle_history) > 20:
+            v_prev = np.array(particle_history[-2]) - np.array(particle_history[-3])
+            a = v - v_prev
+
+            x, y, z = p
+
+            Fs = gradient(spin, x, y, z)
+            Fp = gradient(phi, x, y, z)
+
+            # simple regression-style estimation
+            A = np.dot(a, Fs) / (np.linalg.norm(Fs)+1e-6)
+            B = np.dot(a, Fp) / (np.linalg.norm(Fp)+1e-6)
+
+            print("Spin coupling A:", A, "Field coupling B:", B)
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+
+# -----------------------
+# PARAMETERS
+# -----------------------
+N = 14
+beta = 2.0        # spin stiffness (temperature inverse)
+c = 0.6           # wave speed
+gamma = 0.02      # damping
+
+# -----------------------
+# FIELDS
+# -----------------------
+spin = np.random.uniform(-1, 1, (N, N, N))
+phi_prev = np.zeros((N, N, N))
+phi = np.zeros((N, N, N))
+
+neighbors = [
+    (dx, dy, dz)
+    for dx in [-1, 0, 1]
+    for dy in [-1, 0, 1]
+    for dz in [-1, 0, 1]
+    if not (dx == dy == dz == 0)
+]
+
+# -----------------------
+# LAPLACIAN
+# -----------------------
+def laplacian(f, x, y, z):
+    total = 0
+    for dx, dy, dz in neighbors:
+        total += f[(x+dx)%N, (y+dy)%N, (z+dz)%N]
+    return total - len(neighbors) * f[x, y, z]
+
+# -----------------------
+# SIMULATION LOOP
+# -----------------------
+steps = 40000
+
+plt.ion()
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+
+for step in range(steps):
+
+    # -----------------------
+    # SPIN FIELD EVOLUTION
+    # -----------------------
+    new_spin = np.copy(spin)
+
+    for i in range(N):
+        for j in range(N):
+            for k in range(N):
+
+                h = laplacian(spin, i, j, k)
+
+                # smooth alignment (not flipping)
+                new_spin[i, j, k] = np.tanh(beta * h)
+
+    spin = new_spin
+
+    # -----------------------
+    # EM FIELD (WAVE EQUATION)
+    # -----------------------
+    new_phi = np.copy(phi)
+
+    for i in range(N):
+        for j in range(N):
+            for k in range(N):
+
+                wave_term = c**2 * laplacian(phi, i, j, k)
+                inertia = 2 * phi[i, j, k] - phi_prev[i, j, k]
+
+                new_phi[i, j, k] = inertia + wave_term - gamma * (phi[i, j, k] - phi_prev[i, j, k])
+
+    phi_prev = phi
+    phi = new_phi
+
+    # -----------------------
+    # COUPLING (spin → field)
+    # -----------------------
+    if step % 5 == 0:
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+
+                    # spins inject energy into field
+                    phi[i, j, k] += spin[i, j, k] * 0.02
+
+    # -----------------------
+    # VISUALIZATION
+    # -----------------------
+    if step % 2000 == 0:
+        ax.clear()
+
+        px, py, pz = [], [], []
+        fx, fy, fz = [], [], []
+
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+
+                    # “particles” = high curvature in spin field
+                    if abs(laplacian(spin, i, j, k)) > 2.5:
+                        px.append(i)
+                        py.append(j)
+                        pz.append(k)
+
+                    # EM wave hotspots
+                    if abs(phi[i, j, k]) > np.max(np.abs(phi)) * 0.6:
+                        fx.append(i)
+                        fy.append(j)
+                        fz.append(k)
+
+        ax.scatter(px, py, pz, c='cyan', s=20)
+        ax.scatter(fx, fy, fz, c='yellow', s=10)
+
+        ax.set_xlim(0, N)
+        ax.set_ylim(0, N)
+        ax.set_zlim(0, N)
+
+        ax.set_title(f"Field Theory Model | step {step}")
+
+        plt.pause(0.05)
+
+plt.ioff()
+plt.show()
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+
+# -----------------------
+# SYSTEM PARAMETERS
+# -----------------------
+N = 14  # smaller for performance
+
+temperature = 1.2
+decay = 0.97
+diffusion = 0.12
+
+grid = np.random.choice([-1, 1], size=(N, N, N))
+field = np.zeros((N, N, N))
+
+neighbors = [
+    (dx, dy, dz)
+    for dx in [-1, 1]
+    for dy in [-1, 1]
+    for dz in [-1, 1]
+]
+
+# -----------------------
+# CORE FUNCTIONS
+# -----------------------
+
+def neighbor_sum(x, y, z):
+    s = 0
+    for dx, dy, dz in neighbors:
+        nx = (x + dx) % N
+        ny = (y + dy) % N
+        nz = (z + dz) % N
+        s += grid[nx, ny, nz]
+    return s
+
+def laplacian(f, x, y, z):
+    center = f[x, y, z]
+    total = 0
+    for dx, dy, dz in neighbors:
+        total += f[(x+dx)%N, (y+dy)%N, (z+dz)%N]
+    return total - 8 * center
+
+def particle_strength(x, y, z):
+    return abs(neighbor_sum(x, y, z))
+
+# -----------------------
+# SIMULATION LOOP
+# -----------------------
+steps = 60000
+
+plt.ion()
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+
+for step in range(steps):
+
+    x = random.randint(0, N-1)
+    y = random.randint(0, N-1)
+    z = random.randint(0, N-1)
+
+    # imbalance before
+    before = particle_strength(x, y, z)
+
+    old = grid[x, y, z]
+    grid[x, y, z] *= -1
+
+    after = particle_strength(x, y, z)
+
+    dE = after - before
+
+    # Metropolis rule
+    if dE > 0 and random.random() > np.exp(-dE / temperature):
+        grid[x, y, z] = old
+        moved = False
+    else:
+        moved = True
+
+    # -----------------------
+    # EMF EMISSION
+    # -----------------------
+    if moved and after >= 5:
+        field[x, y, z] += after * 2.5
+
+    # -----------------------
+    # FIELD EVOLUTION
+    # -----------------------
+    new_field = np.copy(field)
+
+    for i in range(N):
+        for j in range(N):
+            for k in range(N):
+                new_field[i, j, k] += diffusion * laplacian(field, i, j, k)
+
+    field = new_field * decay
+
+    # -----------------------
+    # VISUALIZATION
+    # -----------------------
+    if step % 2500 == 0:
+        ax.clear()
+
+        px, py, pz = [], [], []
+        fx, fy, fz = [], [], []
+
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+
+                    # particles
+                    if particle_strength(i, j, k) >= 5:
+                        px.append(i)
+                        py.append(j)
+                        pz.append(k)
+
+                    # EMF field hotspots
+                    if field[i, j, k] > field.max() * 0.6:
+                        fx.append(i)
+                        fy.append(j)
+                        fz.append(k)
+
+        # particles (cyan)
+        ax.scatter(px, py, pz, c='cyan', s=20)
+
+        # EMF bursts (yellow)
+        ax.scatter(fx, fy, fz, c='yellow', s=10)
+
+        ax.set_xlim(0, N)
+        ax.set_ylim(0, N)
+        ax.set_zlim(0, N)
+
+        ax.set_title(f"3D Spin + Particles + EMF Waves | step {step}")
+
+        plt.pause(0.05)
+
+plt.ioff()
+plt.show() 
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+
+# Grid size
+N = 60
+
+# Spin field (+1 / -1)
+grid = np.random.choice([-1, 1], size=(N, N))
+
+# EMF-like continuous field
+field = np.zeros((N, N))
+
+# damping + diffusion controls wave behavior
+decay = 0.98
+diffusion = 0.15
+temperature = 1.2
+
+neighbors = [
+    (-1,-1), (-1,0), (-1,1),
+    (0,-1),         (0,1),
+    (1,-1),  (1,0), (1,1)
+]
+
+def neighbor_sum(x, y):
+    s = 0
+    for dx, dy in neighbors:
+        nx = (x + dx) % N
+        ny = (y + dy) % N
+        s += grid[nx, ny]
+    return s
+
+def laplacian(f, x, y):
+    center = f[x, y]
+    total = 0
+    for dx, dy in neighbors:
+        total += f[(x+dx)%N, (y+dy)%N]
+    return total - 8 * center
+
+steps = 50000
+
+plt.ion()
+fig, ax = plt.subplots()
+
+for step in range(steps):
+
+    # pick random site
+    x = random.randint(0, N-1)
+    y = random.randint(0, N-1)
+
+    # compute local imbalance (particle strength)
+    imbalance_before = abs(neighbor_sum(x, y))
+
+    # propose flip
+    old = grid[x, y]
+    grid[x, y] *= -1
+
+    imbalance_after = abs(neighbor_sum(x, y))
+
+    # Metropolis-like acceptance
+    dE = imbalance_after - imbalance_before
+
+    if dE > 0 and random.random() > np.exp(-dE / temperature):
+        grid[x, y] = old  # revert
+        moved = False
+    else:
+        moved = True
+
+    # EMF emission event
+    if moved and imbalance_after >= 4:
+        # inject wave burst
+        field[x, y] += imbalance_after * 2.0
+
+    # field evolution (wave diffusion + decay)
+    new_field = np.copy(field)
+    for i in range(N):
+        for j in range(N):
+            new_field[i, j] += diffusion * laplacian(field, i, j)
+
+    field = new_field * decay
+
+    # visualization
+    if step % 2000 == 0:
+        ax.clear()
+
+        # show EMF field as heatmap
+        ax.imshow(field, cmap='inferno', alpha=0.9)
+
+        # overlay particles (defects)
+        px, py = [], []
+        for i in range(N):
+            for j in range(N):
+                if abs(neighbor_sum(i, j)) >= 4:
+                    px.append(j)
+                    py.append(i)
+
+        ax.scatter(px, py, c='cyan', s=10)
+
+        ax.set_title(f"Spin + Particle + EMF Field | step {step}")
+        plt.pause(0.01)
+
+plt.ioff()
+plt.show()
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+import math
+
+N = 18
+T = 1.5
+
+grid = np.random.choice([-1, 1], size=(N, N, N))
+
+neighbors = [
+    (dx, dy, dz)
+    for dx in [-1, 1]
+    for dy in [-1, 1]
+    for dz in [-1, 1]
+]
+
+def neighbor_sum(x, y, z):
+    s = 0
+    for dx, dy, dz in neighbors:
+        nx = (x + dx) % N
+        ny = (y + dy) % N
+        nz = (z + dz) % N
+        s += grid[nx, ny, nz]
+    return s
+
+def particle_strength(x, y, z):
+    return abs(neighbor_sum(x, y, z))
+
+steps = 80000
+
+plt.ion()
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+
+for step in range(steps):
+
+    x = random.randint(0, N-1)
+    y = random.randint(0, N-1)
+    z = random.randint(0, N-1)
+
+    current = grid[x, y, z]
+
+    # local energy
+    E_before = neighbor_sum(x, y, z) ** 2
+
+    grid[x, y, z] *= -1
+
+    E_after = neighbor_sum(x, y, z) ** 2
+
+    dE = E_after - E_before
+
+    if dE > 0 and random.random() > math.exp(-dE / T):
+        grid[x, y, z] *= -1
+
+    # visualization
+    if step % 3000 == 0:
+        ax.clear()
+
+        px, py, pz = [], [], []
+
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+                    strength = particle_strength(i, j, k)
+
+                    # threshold = particle detection
+                    if strength >= 4:
+                        px.append(i)
+                        py.append(j)
+                        pz.append(k)
+
+        ax.scatter(px, py, pz, c='yellow', s=20)
+
+        ax.set_title(f"Particles (defects) | step {step}")
+        ax.set_xlim(0, N)
+        ax.set_ylim(0, N)
+        ax.set_zlim(0, N)
+
+        plt.pause(0.1)
+
+plt.ioff()
+plt.show()
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+import math
+
+# Grid size
+N = 18
+
+# Temperature (try 0.1 → 5.0)
+T = 1.5
+
+grid = np.random.choice([-1, 1], size=(N, N, N))
+
+neighbors = [
+    (dx, dy, dz)
+    for dx in [-1, 1]
+    for dy in [-1, 1]
+    for dz in [-1, 1]
+]
+
+def neighbor_sum(x, y, z):
+    s = 0
+    for dx, dy, dz in neighbors:
+        nx = (x + dx) % N
+        ny = (y + dy) % N
+        nz = (z + dz) % N
+        s += grid[nx, ny, nz]
+    return s
+
+def energy(x, y, z, val):
+    # local imbalance energy
+    return (neighbor_sum(x, y, z) * val) ** 2
+
+steps = 80000
+
+plt.ion()
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+
+for step in range(steps):
+
+    x = random.randint(0, N - 1)
+    y = random.randint(0, N - 1)
+    z = random.randint(0, N - 1)
+
+    current_val = grid[x, y, z]
+
+    E_before = energy(x, y, z, current_val)
+
+    # propose flip
+    grid[x, y, z] *= -1
+    new_val = grid[x, y, z]
+
+    E_after = energy(x, y, z, new_val)
+
+    dE = E_after - E_before
+
+    # Metropolis rule
+    if dE <= 0:
+        accept = True
+    else:
+        accept = random.random() < math.exp(-dE / T)
+
+    if not accept:
+        grid[x, y, z] *= -1
+
+    # visualize
+    if step % 3000 == 0:
+        ax.clear()
+
+        xs_p, ys_p, zs_p = [], [], []
+        xs_n, ys_n, zs_n = [], [], []
+
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+                    if grid[i, j, k] == 1:
+                        xs_p.append(i); ys_p.append(j); zs_p.append(k)
+                    else:
+                        xs_n.append(i); ys_n.append(j); zs_n.append(k)
+
+        ax.scatter(xs_p, ys_p, zs_p, c='red', s=10)
+        ax.scatter(xs_n, ys_n, zs_n, c='blue', s=10)
+
+        ax.set_title(f"3D Entanglement + Temperature T={T} | step {step}")
+        ax.set_xlim(0, N)
+        ax.set_ylim(0, N)
+        ax.set_zlim(0, N)
+
+        plt.pause(0.1)
+
+plt.ioff()
+plt.show()
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+import math
+
+# Grid size
+N = 18
+
+# Temperature (try 0.1 → 5.0)
+T = 1.5
+
+grid = np.random.choice([-1, 1], size=(N, N, N))
+
+neighbors = [
+    (dx, dy, dz)
+    for dx in [-1, 1]
+    for dy in [-1, 1]
+    for dz in [-1, 1]
+]
+
+def neighbor_sum(x, y, z):
+    s = 0
+    for dx, dy, dz in neighbors:
+        nx = (x + dx) % N
+        ny = (y + dy) % N
+        nz = (z + dz) % N
+        s += grid[nx, ny, nz]
+    return s
+
+def energy(x, y, z, val):
+    # local imbalance energy
+    return (neighbor_sum(x, y, z) * val) ** 2
+
+steps = 80000
+
+plt.ion()
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+
+for step in range(steps):
+
+    x = random.randint(0, N - 1)
+    y = random.randint(0, N - 1)
+    z = random.randint(0, N - 1)
+
+    current_val = grid[x, y, z]
+
+    E_before = energy(x, y, z, current_val)
+
+    # propose flip
+    grid[x, y, z] *= -1
+    new_val = grid[x, y, z]
+
+    E_after = energy(x, y, z, new_val)
+
+    dE = E_after - E_before
+
+    # Metropolis rule
+    if dE <= 0:
+        accept = True
+    else:
+        accept = random.random() < math.exp(-dE / T)
+
+    if not accept:
+        grid[x, y, z] *= -1
+
+    # visualize
+    if step % 3000 == 0:
+        ax.clear()
+
+        xs_p, ys_p, zs_p = [], [], []
+        xs_n, ys_n, zs_n = [], [], []
+
+        for i in range(N):
+            for j in range(N):
+                for k in range(N):
+                    if grid[i, j, k] == 1:
+                        xs_p.append(i); ys_p.append(j); zs_p.append(k)
+                    else:
+                        xs_n.append(i); ys_n.append(j); zs_n.append(k)
+
+        ax.scatter(xs_p, ys_p, zs_p, c='red', s=10)
+        ax.scatter(xs_n, ys_n, zs_n, c='blue', s=10)
+
+        ax.set_title(f"3D Entanglement + Temperature T={T} | step {step}")
+        ax.set_xlim(0, N)
+        ax.set_ylim(0, N)
+        ax.set_zlim(0, N)
+
+        plt.pause(0.1)
+
+plt.ioff()
+plt.show()
+import numpy as np
+import matplotlib.pyplot as plt
+import random
+
+# Grid size
+N = 50
+
+# Initialize grid with +1 or -1 randomly
+grid = np.random.choice([-1, 1], size=(N, N))
+
+# Periodic boundary conditions (wrap around)
+def get_neighbors_sum(x, y):
+    total = 0
+    for dx in [-1, 0, 1]:
+        for dy in [-1, 0, 1]:
+            if dx == 0 and dy == 0:
+                continue
+            nx = (x + dx) % N
+            ny = (y + dy) % N
+            total += grid[nx, ny]
+    return total
+
+# Simulation steps
+steps = 200000
+
+plt.ion()
+fig, ax = plt.subplots()
+
+for step in range(steps):
+    x = random.randint(0, N-1)
+    y = random.randint(0, N-1)
+
+    current_sum = get_neighbors_sum(x, y)
+    E_before = current_sum ** 2
+
+    # Try flipping
+    grid[x, y] *= -1
+
+    new_sum = get_neighbors_sum(x, y)
+    E_after = new_sum ** 2
+
+    # Accept only if energy improves
+    if E_after > E_before:
+        grid[x, y] *= -1  # revert
+
+    # Display every few steps
+    if step % 2000 == 0:
+        ax.clear()
+        ax.imshow(grid, cmap='bwr')
+        ax.set_title(f"Step {step}")
+        plt.pause(0.01)
+
+plt.ioff()
+plt.show()
+for step in range(N):
+    x, y = random_node()
+
+    current = grid[x][y]
+    sum_neighbors = sum_of_8_neighbors(x, y)
+
+    # energy before
+    E_before = sum_neighbors**2
+
+    # try flip
+    grid[x][y] *= -1
+    new_sum = sum_of_8_neighbors(x, y)
+    E_after = new_sum**2
+
+    if E_after > E_before:
+        grid[x][y] *= -1  # revert
